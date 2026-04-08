@@ -1,0 +1,3967 @@
+openapi: 3.0.3
+info:
+  title: HCU Registry API
+  version: 1.0.0
+  description: |
+    Hungarian Carbon Unit (HCU) certification and registry system API
+
+    The HCU Registry API provides endpoints for managing carbon credit projects, issuing HCU units,
+    performing verifications, managing in-kind contributions (apport), and maintaining a public registry
+    of Hungarian carbon credits.
+
+    ## Authentication
+
+    This API uses two authentication methods:
+    - **Bearer Token (JWT)**: For authenticated endpoints requiring user credentials
+    - **API Key**: For service-to-service communication
+
+    ## Rate Limiting
+
+    API requests are rate limited to 1000 requests per hour per authenticated user.
+
+    ## Error Handling
+
+    All error responses follow a consistent format with appropriate HTTP status codes.
+  contact:
+    name: HCU Registry Support
+    email: ugyvezetes@tendlerbaut.hu
+  license:
+    name: Proprietary
+    url: https://tendlerbaut.hu
+
+servers:
+  - url: https://api.hcu-registry.hu/api/v1
+    description: Production environment
+  - url: https://staging-api.hcu-registry.hu/api/v1
+    description: Staging environment
+  - url: http://localhost:3000/api/v1
+    description: Local development environment
+
+security:
+  - BearerAuth: []
+  - ApiKeyAuth: []
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token obtained from login endpoint
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: API key for service-to-service communication
+
+  schemas:
+    # Core Schemas
+    User:
+      type: object
+      required:
+        - id
+        - email
+        - firstName
+        - lastName
+        - organizationId
+        - role
+        - status
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique user identifier
+        email:
+          type: string
+          format: email
+          description: User email address
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: User first name
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: User last name
+        organizationId:
+          type: string
+          format: uuid
+          description: Parent organization ID
+        role:
+          type: string
+          enum:
+            - admin
+            - operator
+            - verifier
+            - viewer
+            - konyvvizsgalo
+          description: User role within organization
+        status:
+          type: string
+          enum:
+            - active
+            - inactive
+            - suspended
+          description: User account status
+        phone:
+          type: string
+          pattern: '^\+36[0-9]{9}$'
+          description: Hungarian phone number
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        lastLogin:
+          type: string
+          format: date-time
+
+    Organization:
+      type: object
+      required:
+        - id
+        - name
+        - taxId
+        - country
+        - status
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: Legal organization name
+        taxId:
+          type: string
+          pattern: '^[0-9]{10}$'
+          description: Hungarian tax identification number (ÁFA szám)
+        type:
+          type: string
+          enum:
+            - corporation
+            - llc
+            - association
+            - individual_entrepreneur
+          description: Legal entity type
+        country:
+          type: string
+          pattern: '^HU$'
+          description: ISO 3166-1 alpha-2 country code
+        address:
+          type: string
+          description: Registered address
+        city:
+          type: string
+          description: City name
+        postalCode:
+          type: string
+          pattern: '^[0-9]{4}$'
+          description: Hungarian postal code
+        status:
+          type: string
+          enum:
+            - active
+            - inactive
+            - under_review
+            - suspended
+          description: Organization verification status
+        verificationDate:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    Project:
+      type: object
+      required:
+        - id
+        - organizationId
+        - title
+        - description
+        - status
+        - sector
+        - location
+        - startDate
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 5
+          maxLength: 255
+          description: Project title
+        description:
+          type: string
+          minLength: 10
+          maxLength: 5000
+          description: Detailed project description
+        status:
+          type: string
+          enum:
+            - draft
+            - submitted
+            - under_review
+            - approved
+            - active
+            - completed
+            - rejected
+            - archived
+          description: Project lifecycle status
+        sector:
+          type: string
+          enum:
+            - renewable_energy
+            - energy_efficiency
+            - forestry
+            - agriculture
+            - waste_management
+            - industrial
+            - transport
+            - other
+          description: Project sector classification
+        location:
+          type: object
+          required:
+            - county
+            - country
+          properties:
+            county:
+              type: string
+              description: Hungarian county (megye)
+            municipality:
+              type: string
+              description: Municipality name
+            country:
+              type: string
+              pattern: '^HU$'
+            coordinates:
+              type: object
+              properties:
+                latitude:
+                  type: number
+                  minimum: 45
+                  maximum: 49
+                longitude:
+                  type: number
+                  minimum: 16
+                  maximum: 23
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        baselineScenario:
+          type: string
+          minLength: 10
+          maxLength: 2000
+          description: Description of baseline scenario
+        projectedEmissionReduction:
+          type: number
+          minimum: 0
+          maximum: 999999999
+          description: Projected annual CO2-eq reduction in tons
+        methodology:
+          type: string
+          format: uuid
+          description: Reference to approved methodology
+        documents:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              type:
+                type: string
+                enum:
+                  - design_document
+                  - baseline_study
+                  - monitoring_plan
+                  - validation_report
+                  - monitoring_report
+                  - verification_report
+              uploadedAt:
+                type: string
+                format: date-time
+              url:
+                type: string
+                format: uri
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        submittedAt:
+          type: string
+          format: date-time
+        approvedAt:
+          type: string
+          format: date-time
+
+    HcuUnit:
+      type: object
+      required:
+        - id
+        - serialNumber
+        - projectId
+        - status
+        - vintageYear
+        - issuedDate
+      properties:
+        id:
+          type: string
+          format: uuid
+        serialNumber:
+          type: string
+          pattern: '^HCU-[A-Z]{2}-[0-9]{4}-[0-9]{6}$'
+          description: Unique HCU serial number (HCU-XX-YYYY-NNNNNN)
+        projectId:
+          type: string
+          format: uuid
+        ownerOrganizationId:
+          type: string
+          format: uuid
+          description: Current owner organization
+        status:
+          type: string
+          enum:
+            - issued
+            - transferred
+            - retired
+            - cancelled
+            - in_escrow
+          description: Current status of HCU unit
+        vintageYear:
+          type: integer
+          minimum: 2020
+          maximum: 2099
+          description: Vintage year of the credit
+        tonneCO2eq:
+          type: number
+          minimum: 0.001
+          maximum: 1
+          default: 1
+          description: Tonne CO2-equivalent represented by unit
+        issuedDate:
+          type: string
+          format: date
+        retiredDate:
+          type: string
+          format: date
+        retirementReason:
+          type: string
+          enum:
+            - compliance
+            - voluntary
+            - offset
+            - export
+          description: Reason for retirement if applicable
+        transferHistory:
+          type: array
+          items:
+            type: object
+            properties:
+              fromOrganization:
+                type: string
+                format: uuid
+              toOrganization:
+                type: string
+                format: uuid
+              transferDate:
+                type: string
+                format: date-time
+              transactionHash:
+                type: string
+        blockchainHash:
+          type: string
+          description: Blockchain verification hash
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    Verification:
+      type: object
+      required:
+        - id
+        - projectId
+        - verifierId
+        - status
+        - startDate
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        verifierId:
+          type: string
+          format: uuid
+          description: ID of verifying organization
+        verifierContactName:
+          type: string
+        verifierContactEmail:
+          type: string
+          format: email
+        status:
+          type: string
+          enum:
+            - scheduled
+            - in_progress
+            - review
+            - findings_issued
+            - findings_resolved
+            - completed
+            - rejected
+          description: Verification process status
+        scope:
+          type: string
+          enum:
+            - design
+            - monitoring
+            - both
+          description: Scope of verification
+        startDate:
+          type: string
+          format: date
+        completionDate:
+          type: string
+          format: date
+        siteVisitDate:
+          type: string
+          format: date
+        findings:
+          type: array
+          items:
+            type: object
+            required:
+              - id
+              - category
+              - description
+              - severity
+            properties:
+              id:
+                type: string
+                format: uuid
+              category:
+                type: string
+                enum:
+                  - major_issue
+                  - minor_issue
+                  - observation
+                  - best_practice
+              description:
+                type: string
+              severity:
+                type: string
+                enum:
+                  - critical
+                  - high
+                  - medium
+                  - low
+              status:
+                type: string
+                enum:
+                  - open
+                  - resolved
+                  - closed
+              resolutionNotes:
+                type: string
+        reportUrl:
+          type: string
+          format: uri
+        certificateIssueDate:
+          type: string
+          format: date
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    Certificate:
+      type: object
+      required:
+        - id
+        - verificationId
+        - issueDate
+        - expiryDate
+      properties:
+        id:
+          type: string
+          format: uuid
+        verificationId:
+          type: string
+          format: uuid
+        certificateNumber:
+          type: string
+          pattern: '^CERT-HCU-[0-9]{4}-[0-9]{6}$'
+          description: Unique certificate number
+        issueDate:
+          type: string
+          format: date
+        expiryDate:
+          type: string
+          format: date
+        validityPeriod:
+          type: integer
+          description: Validity period in years
+        issuerName:
+          type: string
+        issuerSignature:
+          type: string
+          format: byte
+          description: Digital signature of issuer
+        pdfUrl:
+          type: string
+          format: uri
+        createdAt:
+          type: string
+          format: date-time
+
+    ApportRecord:
+      type: object
+      required:
+        - id
+        - companyId
+        - status
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        companyId:
+          type: string
+          format: uuid
+          description: Company receiving apport
+        description:
+          type: string
+          minLength: 10
+          maxLength: 2000
+          description: Description of contributed assets
+        valuationAmount:
+          type: number
+          minimum: 0
+          description: Amount in HUF
+        valuationDate:
+          type: string
+          format: date
+        valuationReportUrl:
+          type: string
+          format: uri
+        status:
+          type: string
+          enum:
+            - draft
+            - valuation_pending
+            - konyvvizsgalo_review
+            - shareholders_approval
+            - court_registration
+            - registered
+            - rejected
+          description: Apport registration workflow status
+        konyvvizsgaloReviewDate:
+          type: string
+          format: date
+        konyvvizsgaloApprovalDate:
+          type: string
+          format: date
+        shareholderMeetingDate:
+          type: string
+          format: date
+        courtRegistrationDate:
+          type: string
+          format: date
+        courtCaseNumber:
+          type: string
+          pattern: '^[0-9]{1,5}/[0-9]{4}$'
+          description: Hungarian court case number (Pk/YYYY)
+        accountingEntries:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              accountCode:
+                type: string
+                pattern: '^[0-9]{3}$'
+                description: Chart of accounts code
+              debit:
+                type: number
+              credit:
+                type: number
+              description:
+                type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    BufferPool:
+      type: object
+      required:
+        - id
+        - projectId
+        - percentage
+        - units
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        percentage:
+          type: number
+          minimum: 5
+          maximum: 50
+          description: Buffer pool percentage of issued units
+        units:
+          type: integer
+          minimum: 0
+          description: Number of units in buffer pool
+        status:
+          type: string
+          enum:
+            - active
+            - inactive
+        createdAt:
+          type: string
+          format: date-time
+
+    AuditTrail:
+      type: object
+      required:
+        - id
+        - action
+        - userId
+        - timestamp
+        - entityType
+      properties:
+        id:
+          type: string
+          format: uuid
+        action:
+          type: string
+          enum:
+            - create
+            - read
+            - update
+            - delete
+            - approve
+            - reject
+            - transfer
+            - retire
+            - export
+          description: Action performed
+        userId:
+          type: string
+          format: uuid
+          description: User who performed action
+        organizationId:
+          type: string
+          format: uuid
+        entityType:
+          type: string
+          enum:
+            - project
+            - hcu_unit
+            - verification
+            - apport
+            - user
+            - organization
+          description: Type of entity affected
+        entityId:
+          type: string
+          format: uuid
+          description: ID of affected entity
+        changes:
+          type: object
+          additionalProperties: true
+          description: Object showing before/after values
+        ipAddress:
+          type: string
+          format: ipv4
+        userAgent:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+
+    Document:
+      type: object
+      required:
+        - id
+        - name
+        - type
+        - uploadedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: Original file name
+        type:
+          type: string
+          enum:
+            - design_document
+            - baseline_study
+            - monitoring_plan
+            - validation_report
+            - monitoring_report
+            - verification_report
+            - certificate
+            - apport_valuation
+            - accounting_document
+            - supporting_evidence
+          description: Document classification
+        mimeType:
+          type: string
+          enum:
+            - application/pdf
+            - application/msword
+            - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+            - application/vnd.ms-excel
+            - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+          description: MIME type
+        size:
+          type: integer
+          description: File size in bytes
+        url:
+          type: string
+          format: uri
+        checksum:
+          type: string
+          description: SHA-256 hash for integrity verification
+        uploadedAt:
+          type: string
+          format: date-time
+        uploadedBy:
+          type: string
+          format: uuid
+        expiryDate:
+          type: string
+          format: date
+          description: When document expires (if applicable)
+
+    Methodology:
+      type: object
+      required:
+        - id
+        - title
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 5
+          maxLength: 255
+          description: Methodology title
+        description:
+          type: string
+          description: Detailed description
+        status:
+          type: string
+          enum:
+            - draft
+            - published
+            - archived
+            - deprecated
+          description: Methodology approval status
+        approvedDate:
+          type: string
+          format: date
+        applicableSectors:
+          type: array
+          items:
+            type: string
+            enum:
+              - renewable_energy
+              - energy_efficiency
+              - forestry
+              - agriculture
+              - waste_management
+              - industrial
+              - transport
+              - other
+        version:
+          type: string
+          pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
+          description: Semantic versioning
+        documentUrl:
+          type: string
+          format: uri
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    Transaction:
+      type: object
+      required:
+        - id
+        - type
+        - fromOrganization
+        - status
+        - timestamp
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum:
+            - issue
+            - transfer
+            - retire
+            - cancel
+            - buffer_allocation
+          description: Transaction type
+        fromOrganization:
+          type: string
+          format: uuid
+        toOrganization:
+          type: string
+          format: uuid
+        hcuUnitIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Units involved in transaction
+        quantity:
+          type: integer
+          minimum: 1
+          description: Number of units
+        status:
+          type: string
+          enum:
+            - pending
+            - confirmed
+            - completed
+            - failed
+            - cancelled
+          description: Transaction status
+        blockchainHash:
+          type: string
+          description: Blockchain verification hash
+        timestamp:
+          type: string
+          format: date-time
+        notes:
+          type: string
+
+    # Request/Response Schemas
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+          format: password
+
+    RegisterRequest:
+      type: object
+      required:
+        - email
+        - password
+        - firstName
+        - lastName
+        - organizationName
+        - taxId
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+          format: password
+        firstName:
+          type: string
+          minLength: 1
+        lastName:
+          type: string
+          minLength: 1
+        phone:
+          type: string
+          pattern: '^\+36[0-9]{9}$'
+        organizationName:
+          type: string
+          minLength: 1
+        taxId:
+          type: string
+          pattern: '^[0-9]{10}$'
+        organizationType:
+          type: string
+          enum:
+            - corporation
+            - llc
+            - association
+            - individual_entrepreneur
+
+    AuthResponse:
+      type: object
+      required:
+        - accessToken
+        - refreshToken
+        - expiresIn
+        - user
+      properties:
+        accessToken:
+          type: string
+          description: JWT access token
+        refreshToken:
+          type: string
+          description: JWT refresh token
+        expiresIn:
+          type: integer
+          description: Token expiry time in seconds
+        user:
+          $ref: '#/components/schemas/User'
+
+    CreateProjectRequest:
+      type: object
+      required:
+        - title
+        - description
+        - sector
+        - location
+        - startDate
+        - baselineScenario
+        - projectedEmissionReduction
+      properties:
+        title:
+          type: string
+          minLength: 5
+          maxLength: 255
+        description:
+          type: string
+          minLength: 10
+          maxLength: 5000
+        sector:
+          type: string
+          enum:
+            - renewable_energy
+            - energy_efficiency
+            - forestry
+            - agriculture
+            - waste_management
+            - industrial
+            - transport
+            - other
+        location:
+          type: object
+          required:
+            - county
+          properties:
+            county:
+              type: string
+            municipality:
+              type: string
+            coordinates:
+              type: object
+              properties:
+                latitude:
+                  type: number
+                longitude:
+                  type: number
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        baselineScenario:
+          type: string
+          minLength: 10
+        projectedEmissionReduction:
+          type: number
+          minimum: 0
+        methodology:
+          type: string
+          format: uuid
+
+    UpdateProjectRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 5
+          maxLength: 255
+        description:
+          type: string
+          minLength: 10
+          maxLength: 5000
+        sector:
+          type: string
+          enum:
+            - renewable_energy
+            - energy_efficiency
+            - forestry
+            - agriculture
+            - waste_management
+            - industrial
+            - transport
+            - other
+        location:
+          type: object
+          properties:
+            county:
+              type: string
+            municipality:
+              type: string
+            coordinates:
+              type: object
+              properties:
+                latitude:
+                  type: number
+                longitude:
+                  type: number
+        endDate:
+          type: string
+          format: date
+        baselineScenario:
+          type: string
+          minLength: 10
+        projectedEmissionReduction:
+          type: number
+          minimum: 0
+
+    ProjectResponse:
+      allOf:
+        - $ref: '#/components/schemas/Project'
+
+    IssueHcuRequest:
+      type: object
+      required:
+        - projectId
+        - vintageYear
+        - quantity
+      properties:
+        projectId:
+          type: string
+          format: uuid
+        vintageYear:
+          type: integer
+          minimum: 2020
+          maximum: 2099
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 1000000
+          description: Number of 1-tonne units to issue
+        tonneCO2eq:
+          type: number
+          minimum: 0.001
+          maximum: 1
+          default: 1
+        bufferPercentage:
+          type: number
+          minimum: 5
+          maximum: 50
+          description: Percentage allocated to buffer pool
+
+    TransferHcuRequest:
+      type: object
+      required:
+        - toOrganizationId
+        - hcuUnitIds
+      properties:
+        toOrganizationId:
+          type: string
+          format: uuid
+        hcuUnitIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          minItems: 1
+        notes:
+          type: string
+          maxLength: 500
+
+    HcuResponse:
+      allOf:
+        - $ref: '#/components/schemas/HcuUnit'
+
+    CreateVerificationRequest:
+      type: object
+      required:
+        - projectId
+        - verifierId
+        - scope
+        - startDate
+      properties:
+        projectId:
+          type: string
+          format: uuid
+        verifierId:
+          type: string
+          format: uuid
+        verifierContactName:
+          type: string
+        verifierContactEmail:
+          type: string
+          format: email
+        scope:
+          type: string
+          enum:
+            - design
+            - monitoring
+            - both
+        startDate:
+          type: string
+          format: date
+        siteVisitDate:
+          type: string
+          format: date
+
+    AddFindingRequest:
+      type: object
+      required:
+        - category
+        - description
+        - severity
+      properties:
+        category:
+          type: string
+          enum:
+            - major_issue
+            - minor_issue
+            - observation
+            - best_practice
+        description:
+          type: string
+          minLength: 10
+          maxLength: 2000
+        severity:
+          type: string
+          enum:
+            - critical
+            - high
+            - medium
+            - low
+
+    CompleteVerificationRequest:
+      type: object
+      required:
+        - completionDate
+        - issueDate
+      properties:
+        completionDate:
+          type: string
+          format: date
+        issueDate:
+          type: string
+          format: date
+        reportUrl:
+          type: string
+          format: uri
+        notes:
+          type: string
+          maxLength: 1000
+
+    CreateApportRequest:
+      type: object
+      required:
+        - companyId
+        - description
+        - valuationAmount
+        - valuationDate
+      properties:
+        companyId:
+          type: string
+          format: uuid
+        description:
+          type: string
+          minLength: 10
+          maxLength: 2000
+        valuationAmount:
+          type: number
+          minimum: 0
+        valuationDate:
+          type: string
+          format: date
+        valuationReportUrl:
+          type: string
+          format: uri
+
+    ValuationRequest:
+      type: object
+      required:
+        - valuationAmount
+        - valuationDate
+      properties:
+        valuationAmount:
+          type: number
+          minimum: 0
+        valuationDate:
+          type: string
+          format: date
+        valuationReportUrl:
+          type: string
+          format: uri
+        notes:
+          type: string
+          maxLength: 1000
+
+    KonyvvizsgaloReviewRequest:
+      type: object
+      required:
+        - approved
+      properties:
+        approved:
+          type: boolean
+        reviewDate:
+          type: string
+          format: date
+        notes:
+          type: string
+          maxLength: 1000
+
+    ShareholdersApprovalRequest:
+      type: object
+      required:
+        - approved
+      properties:
+        approved:
+          type: boolean
+        meetingDate:
+          type: string
+          format: date
+        attendeeCount:
+          type: integer
+          minimum: 1
+        approvingPercentage:
+          type: number
+          minimum: 50
+          maximum: 100
+        notes:
+          type: string
+          maxLength: 1000
+
+    SubmitCourtRequest:
+      type: object
+      required:
+        - courtCaseNumber
+      properties:
+        courtCaseNumber:
+          type: string
+          pattern: '^[0-9]{1,5}/[0-9]{4}$'
+        submissionDate:
+          type: string
+          format: date
+        notes:
+          type: string
+          maxLength: 1000
+
+    PaginatedResponse:
+      type: object
+      required:
+        - data
+        - pagination
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+        pagination:
+          type: object
+          required:
+            - page
+            - pageSize
+            - total
+            - pages
+          properties:
+            page:
+              type: integer
+              minimum: 1
+            pageSize:
+              type: integer
+              minimum: 1
+              maximum: 100
+            total:
+              type: integer
+              minimum: 0
+            pages:
+              type: integer
+              minimum: 0
+
+    ApiError:
+      type: object
+      required:
+        - code
+        - message
+        - timestamp
+      properties:
+        code:
+          type: string
+          enum:
+            - BAD_REQUEST
+            - UNAUTHORIZED
+            - FORBIDDEN
+            - NOT_FOUND
+            - CONFLICT
+            - UNPROCESSABLE_ENTITY
+            - RATE_LIMITED
+            - INTERNAL_SERVER_ERROR
+          description: Error code
+        message:
+          type: string
+          description: Human-readable error message
+        details:
+          type: object
+          additionalProperties: true
+          description: Additional error details
+        timestamp:
+          type: string
+          format: date-time
+        path:
+          type: string
+          description: Request path
+
+    StatisticsResponse:
+      type: object
+      required:
+        - totalProjects
+        - totalHcuIssued
+        - totalHcuRetired
+        - totalVerifications
+      properties:
+        totalProjects:
+          type: integer
+          minimum: 0
+        totalHcuIssued:
+          type: integer
+          minimum: 0
+        totalHcuRetired:
+          type: integer
+          minimum: 0
+        totalHcuTransferred:
+          type: integer
+          minimum: 0
+        totalVerifications:
+          type: integer
+          minimum: 0
+        emissionReductionTotal:
+          type: number
+          description: Total CO2-eq reduction in tonnes
+        averageProjectSize:
+          type: number
+        topSectors:
+          type: array
+          items:
+            type: object
+            properties:
+              sector:
+                type: string
+              projectCount:
+                type: integer
+              hcuIssued:
+                type: integer
+        generatedDate:
+          type: string
+          format: date-time
+
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+
+    Unauthorized:
+      description: Unauthorized access
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+
+    Forbidden:
+      description: Forbidden access
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+
+    Conflict:
+      description: Resource conflict
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+
+    UnprocessableEntity:
+      description: Unprocessable entity
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+
+    TooManyRequests:
+      description: Too many requests (rate limited)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+
+    InternalServerError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+
+  parameters:
+    PageParam:
+      name: page
+      in: query
+      description: Page number (starting from 1)
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+
+    PageSizeParam:
+      name: pageSize
+      in: query
+      description: Number of records per page
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+
+    SortParam:
+      name: sort
+      in: query
+      description: Sort field and direction (e.g., "createdAt:desc")
+      schema:
+        type: string
+
+    FilterParam:
+      name: filter
+      in: query
+      description: Filter criteria (JSON format)
+      schema:
+        type: string
+
+paths:
+  # ==================== Authentication Endpoints ====================
+  /auth/login:
+    post:
+      tags:
+        - Auth
+      summary: User login
+      description: Authenticate user and obtain JWT access token
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            examples:
+              standard:
+                value:
+                  email: user@example.com
+                  password: SecurePassword123!
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /auth/register:
+    post:
+      tags:
+        - Auth
+      summary: User registration
+      description: Create new user account with organization
+      operationId: register
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            examples:
+              standard:
+                value:
+                  email: newuser@company.hu
+                  password: SecurePassword123!
+                  firstName: János
+                  lastName: Kovács
+                  phone: "+36301234567"
+                  organizationName: Példa Kft.
+                  taxId: "1234567890"
+                  organizationType: corporation
+      responses:
+        '201':
+          description: User registered successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: User already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /auth/refresh:
+    post:
+      tags:
+        - Auth
+      summary: Refresh access token
+      description: Obtain new access token using refresh token
+      operationId: refreshToken
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - refreshToken
+              properties:
+                refreshToken:
+                  type: string
+      responses:
+        '200':
+          description: Token refreshed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /auth/logout:
+    post:
+      tags:
+        - Auth
+      summary: User logout
+      description: Invalidate current session
+      operationId: logout
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Logout successful
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /auth/me:
+    get:
+      tags:
+        - Auth
+      summary: Get current user
+      description: Retrieve authenticated user profile
+      operationId: getCurrentUser
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Current user retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ==================== Project Endpoints ====================
+  /projects:
+    post:
+      tags:
+        - Projects
+      summary: Create new project
+      description: Create a new carbon credit project
+      operationId: createProject
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProjectRequest'
+            examples:
+              renewable_energy:
+                value:
+                  title: Solar Panel Installation Budapest
+                  description: Installation of 500kW solar panels on industrial facility in Budapest
+                  sector: renewable_energy
+                  location:
+                    county: Budapest
+                    municipality: Budapest
+                    coordinates:
+                      latitude: 47.4979
+                      longitude: 19.0402
+                  startDate: "2024-01-15"
+                  endDate: "2034-01-15"
+                  baselineScenario: Grid electricity consumption at 0.25 tCO2/MWh
+                  projectedEmissionReduction: 250
+      responses:
+        '201':
+          description: Project created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    get:
+      tags:
+        - Projects
+      summary: List projects
+      description: Retrieve paginated list of projects for authenticated user's organization
+      operationId: listProjects
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - $ref: '#/components/parameters/SortParam'
+        - name: status
+          in: query
+          description: Filter by project status
+          schema:
+            type: string
+            enum:
+              - draft
+              - submitted
+              - under_review
+              - approved
+              - active
+              - completed
+              - rejected
+              - archived
+        - name: sector
+          in: query
+          description: Filter by sector
+          schema:
+            type: string
+            enum:
+              - renewable_energy
+              - energy_efficiency
+              - forestry
+              - agriculture
+              - waste_management
+              - industrial
+              - transport
+              - other
+      responses:
+        '200':
+          description: Projects retrieved successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PaginatedResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Project'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /projects/{id}:
+    get:
+      tags:
+        - Projects
+      summary: Get project details
+      description: Retrieve detailed information about a specific project
+      operationId: getProject
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Project ID
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Project retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    patch:
+      tags:
+        - Projects
+      summary: Update project
+      description: Update project information (draft status only)
+      operationId: updateProject
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Project ID
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProjectRequest'
+      responses:
+        '200':
+          description: Project updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Cannot update project in current status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /projects/{id}/submit:
+    post:
+      tags:
+        - Projects
+      summary: Submit project for review
+      description: Submit draft project for validation and approval
+      operationId: submitProject
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                notes:
+                  type: string
+                  maxLength: 1000
+      responses:
+        '200':
+          description: Project submitted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Project in invalid state for submission
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /projects/{id}/validate:
+    post:
+      tags:
+        - Projects
+      summary: Validate project design
+      description: Perform administrative validation of project design
+      operationId: validateProject
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                approved:
+                  type: boolean
+                rejectionReason:
+                  type: string
+                  maxLength: 1000
+      responses:
+        '200':
+          description: Project validated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Only admins can validate projects
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /projects/{id}/register:
+    post:
+      tags:
+        - Projects
+      summary: Register project
+      description: Register approved project in system and make active
+      operationId: registerProject
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Project registered successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Project cannot be registered in current status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /projects/{id}/monitoring:
+    get:
+      tags:
+        - Projects
+      summary: Get monitoring data
+      description: Retrieve monitoring data for active project
+      operationId: getProjectMonitoring
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: startDate
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: endDate
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Monitoring data retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  projectId:
+                    type: string
+                    format: uuid
+                  period:
+                    type: object
+                    properties:
+                      startDate:
+                        type: string
+                        format: date
+                      endDate:
+                        type: string
+                        format: date
+                  monitoringData:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        parameter:
+                          type: string
+                        value:
+                          type: number
+                        unit:
+                          type: string
+                        recordDate:
+                          type: string
+                          format: date
+                  calculatedEmissionReduction:
+                    type: number
+                    description: Calculated CO2-eq reduction in tonnes
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    post:
+      tags:
+        - Projects
+      summary: Submit monitoring data
+      description: Submit monitoring data for active project
+      operationId: submitMonitoringData
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - period
+                - data
+              properties:
+                period:
+                  type: object
+                  required:
+                    - startDate
+                    - endDate
+                  properties:
+                    startDate:
+                      type: string
+                      format: date
+                    endDate:
+                      type: string
+                      format: date
+                data:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                      - parameter
+                      - value
+                      - unit
+                    properties:
+                      parameter:
+                        type: string
+                      value:
+                        type: number
+                      unit:
+                        type: string
+                notes:
+                  type: string
+      responses:
+        '201':
+          description: Monitoring data submitted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  projectId:
+                    type: string
+                    format: uuid
+                  submittedAt:
+                    type: string
+                    format: date-time
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ==================== HCU Unit Endpoints ====================
+  /hcu/issue:
+    post:
+      tags:
+        - HCU
+      summary: Issue HCU units
+      description: Issue new HCU units for verified project
+      operationId: issueHcu
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueHcuRequest'
+            examples:
+              standard:
+                value:
+                  projectId: "550e8400-e29b-41d4-a716-446655440000"
+                  vintageYear: 2024
+                  quantity: 1000
+                  tonneCO2eq: 1
+                  bufferPercentage: 5
+      responses:
+        '201':
+          description: HCU units issued successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  issuedUnits:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/HcuUnit'
+                  totalIssued:
+                    type: integer
+                  bufferPoolSize:
+                    type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /hcu:
+    get:
+      tags:
+        - HCU
+      summary: List HCU units
+      description: Retrieve paginated list of HCU units owned by organization
+      operationId: listHcu
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - issued
+              - transferred
+              - retired
+              - cancelled
+              - in_escrow
+        - name: vintageYear
+          in: query
+          schema:
+            type: integer
+        - name: projectId
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: HCU units retrieved successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PaginatedResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/HcuUnit'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /hcu/{id}:
+    get:
+      tags:
+        - HCU
+      summary: Get HCU unit details
+      description: Retrieve detailed information about specific HCU unit
+      operationId: getHcu
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: HCU unit ID
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: HCU unit retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HcuUnit'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /hcu/serial/{serialNumber}:
+    get:
+      tags:
+        - HCU
+      summary: Get HCU by serial number
+      description: Retrieve HCU unit by serial number
+      operationId: getHcuBySerial
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: serialNumber
+          in: path
+          required: true
+          description: HCU serial number
+          schema:
+            type: string
+            pattern: '^HCU-[A-Z]{2}-[0-9]{4}-[0-9]{6}$'
+      responses:
+        '200':
+          description: HCU unit retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HcuUnit'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /hcu/{id}/transfer:
+    post:
+      tags:
+        - HCU
+      summary: Transfer HCU units
+      description: Transfer HCU units to another organization
+      operationId: transferHcu
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferHcuRequest'
+      responses:
+        '200':
+          description: HCU units transferred successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  transaction:
+                    $ref: '#/components/schemas/Transaction'
+                  transferredUnits:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/HcuUnit'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /hcu/{id}/retire:
+    post:
+      tags:
+        - HCU
+      summary: Retire HCU units
+      description: Retire HCU units permanently from circulation
+      operationId: retireHcu
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - reason
+              properties:
+                reason:
+                  type: string
+                  enum:
+                    - compliance
+                    - voluntary
+                    - offset
+                    - export
+                notes:
+                  type: string
+                  maxLength: 500
+      responses:
+        '200':
+          description: HCU units retired successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  transaction:
+                    $ref: '#/components/schemas/Transaction'
+                  retiredUnits:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/HcuUnit'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /hcu/{id}/cancel:
+    post:
+      tags:
+        - HCU
+      summary: Cancel HCU unit
+      description: Cancel issued HCU unit (admin only)
+      operationId: cancelHcu
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - reason
+              properties:
+                reason:
+                  type: string
+                  minLength: 10
+                  maxLength: 500
+      responses:
+        '200':
+          description: HCU unit cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HcuUnit'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Only admins can cancel HCU units
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /hcu/statistics:
+    get:
+      tags:
+        - HCU
+      summary: Get HCU statistics
+      description: Retrieve statistics about HCU units
+      operationId: getHcuStatistics
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: period
+          in: query
+          schema:
+            type: string
+            enum:
+              - month
+              - quarter
+              - year
+              - all
+            default: year
+        - name: organizationId
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Statistics retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  period:
+                    type: string
+                  totalIssued:
+                    type: integer
+                  totalRetired:
+                    type: integer
+                  totalTransferred:
+                    type: integer
+                  activeUnits:
+                    type: integer
+                  byVintageYear:
+                    type: object
+                    additionalProperties:
+                      type: integer
+                  byStatus:
+                    type: object
+                    additionalProperties:
+                      type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ==================== Verification Endpoints ====================
+  /verifications:
+    post:
+      tags:
+        - Verification
+      summary: Create verification
+      description: Create new verification process for project
+      operationId: createVerification
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateVerificationRequest'
+      responses:
+        '201':
+          description: Verification created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Verification'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    get:
+      tags:
+        - Verification
+      summary: List verifications
+      description: Retrieve paginated list of verifications
+      operationId: listVerifications
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - scheduled
+              - in_progress
+              - review
+              - findings_issued
+              - findings_resolved
+              - completed
+              - rejected
+        - name: projectId
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Verifications retrieved successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PaginatedResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Verification'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /verifications/{id}:
+    get:
+      tags:
+        - Verification
+      summary: Get verification details
+      description: Retrieve detailed information about specific verification
+      operationId: getVerification
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Verification retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Verification'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    patch:
+      tags:
+        - Verification
+      summary: Update verification
+      description: Update verification details
+      operationId: updateVerification
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum:
+                    - scheduled
+                    - in_progress
+                    - review
+                    - findings_issued
+                    - findings_resolved
+                    - completed
+                    - rejected
+                completionDate:
+                  type: string
+                  format: date
+                notes:
+                  type: string
+      responses:
+        '200':
+          description: Verification updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Verification'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /verifications/{id}/findings:
+    post:
+      tags:
+        - Verification
+      summary: Add finding
+      description: Add finding to verification
+      operationId: addFinding
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddFindingRequest'
+      responses:
+        '201':
+          description: Finding added successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Verification'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /verifications/{id}/findings/{findingId}:
+    patch:
+      tags:
+        - Verification
+      summary: Update finding
+      description: Update verification finding status
+      operationId: updateFinding
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: findingId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum:
+                    - open
+                    - resolved
+                    - closed
+                resolutionNotes:
+                  type: string
+                  maxLength: 1000
+      responses:
+        '200':
+          description: Finding updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Verification'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /verifications/{id}/complete:
+    post:
+      tags:
+        - Verification
+      summary: Complete verification
+      description: Mark verification as complete and generate certificate
+      operationId: completeVerification
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompleteVerificationRequest'
+      responses:
+        '200':
+          description: Verification completed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Verification'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Verification cannot be completed in current status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /verifications/{id}/report:
+    get:
+      tags:
+        - Verification
+      summary: Get verification report
+      description: Download verification report
+      operationId: getVerificationReport
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Verification report retrieved
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reportUrl:
+                    type: string
+                    format: uri
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ==================== Apport Endpoints ====================
+  /apport:
+    post:
+      tags:
+        - Apport
+      summary: Create apport record
+      description: Create new in-kind contribution (apport) record
+      operationId: createApport
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateApportRequest'
+      responses:
+        '201':
+          description: Apport record created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApportRecord'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    get:
+      tags:
+        - Apport
+      summary: List apport records
+      description: Retrieve paginated list of apport records
+      operationId: listApport
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - draft
+              - valuation_pending
+              - konyvvizsgalo_review
+              - shareholders_approval
+              - court_registration
+              - registered
+              - rejected
+      responses:
+        '200':
+          description: Apport records retrieved successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PaginatedResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ApportRecord'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /apport/{id}:
+    get:
+      tags:
+        - Apport
+      summary: Get apport details
+      description: Retrieve detailed information about apport record
+      operationId: getApport
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Apport record retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApportRecord'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /apport/{id}/valuation:
+    post:
+      tags:
+        - Apport
+      summary: Submit valuation
+      description: Submit apport valuation
+      operationId: submitValuation
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ValuationRequest'
+      responses:
+        '200':
+          description: Valuation submitted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApportRecord'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Apport in invalid state for valuation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /apport/{id}/konyvvizsgalo-review:
+    post:
+      tags:
+        - Apport
+      summary: Konyvvizsgalo review
+      description: Submit könyvvizsgáló (auditor) review of apport
+      operationId: submitKonyvvizsgaloReview
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KonyvvizsgaloReviewRequest'
+      responses:
+        '200':
+          description: Review submitted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApportRecord'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Only konyvvizsgalo users can review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Apport in invalid state for review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /apport/{id}/shareholders-approve:
+    post:
+      tags:
+        - Apport
+      summary: Shareholders approval
+      description: Record shareholders meeting approval of apport
+      operationId: submitShareholdersApproval
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShareholdersApprovalRequest'
+      responses:
+        '200':
+          description: Shareholders approval recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApportRecord'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Apport in invalid state for shareholder approval
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /apport/{id}/submit-court:
+    post:
+      tags:
+        - Apport
+      summary: Submit to court
+      description: Submit apport for court registration
+      operationId: submitToCourt
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitCourtRequest'
+      responses:
+        '200':
+          description: Submitted to court successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApportRecord'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Apport in invalid state for court submission
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /apport/{id}/register:
+    post:
+      tags:
+        - Apport
+      summary: Register apport
+      description: Register apport following court approval
+      operationId: registerApport
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                courtRegistrationDate:
+                  type: string
+                  format: date
+                notes:
+                  type: string
+      responses:
+        '200':
+          description: Apport registered successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApportRecord'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Apport in invalid state for registration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /apport/{id}/accounting-entries:
+    get:
+      tags:
+        - Apport
+      summary: Get accounting entries
+      description: Retrieve accounting entries generated for apport
+      operationId: getApportAccountingEntries
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Accounting entries retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  apportId:
+                    type: string
+                    format: uuid
+                  entries:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        accountCode:
+                          type: string
+                        accountName:
+                          type: string
+                        debit:
+                          type: number
+                        credit:
+                          type: number
+                        description:
+                          type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ==================== Public Registry Endpoints ====================
+  /registry/projects:
+    get:
+      tags:
+        - Registry
+      summary: List public projects
+      description: Retrieve paginated list of registered projects (public endpoint)
+      operationId: listPublicProjects
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: sector
+          in: query
+          schema:
+            type: string
+        - name: county
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Projects retrieved successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PaginatedResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            title:
+                              type: string
+                            sector:
+                              type: string
+                            location:
+                              type: object
+                            organizationName:
+                              type: string
+                            projectedEmissionReduction:
+                              type: number
+                            startDate:
+                              type: string
+                              format: date
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /registry/projects/{id}:
+    get:
+      tags:
+        - Registry
+      summary: Get public project
+      description: Retrieve public project details
+      operationId: getPublicProject
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Project retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /registry/hcu/search:
+    get:
+      tags:
+        - Registry
+      summary: Search HCU units
+      description: Search HCU units in public registry
+      operationId: searchPublicHcu
+      security: []
+      parameters:
+        - name: serialNumber
+          in: query
+          schema:
+            type: string
+        - name: vintageYear
+          in: query
+          schema:
+            type: integer
+        - name: projectId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: sector
+          in: query
+          schema:
+            type: string
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+      responses:
+        '200':
+          description: HCU units retrieved
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PaginatedResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            serialNumber:
+                              type: string
+                            projectTitle:
+                              type: string
+                            vintageYear:
+                              type: integer
+                            status:
+                              type: string
+                            issuedDate:
+                              type: string
+                              format: date
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /registry/hcu/{serialNumber}/verify:
+    get:
+      tags:
+        - Registry
+      summary: Verify HCU unit
+      description: Verify authenticity of HCU unit by serial number
+      operationId: verifyHcuSerial
+      security: []
+      parameters:
+        - name: serialNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: HCU unit verification result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - valid
+                  - serialNumber
+                  - projectTitle
+                  - status
+                properties:
+                  valid:
+                    type: boolean
+                    description: Is the HCU unit valid and authentic
+                  serialNumber:
+                    type: string
+                  projectTitle:
+                    type: string
+                  vintageYear:
+                    type: integer
+                  status:
+                    type: string
+                  issuedDate:
+                    type: string
+                    format: date
+                  retiredDate:
+                    type: string
+                    format: date
+                  blockchainHash:
+                    type: string
+        '404':
+          description: HCU unit not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /registry/statistics:
+    get:
+      tags:
+        - Registry
+      summary: Get registry statistics
+      description: Retrieve overall registry statistics
+      operationId: getRegistryStatistics
+      security: []
+      responses:
+        '200':
+          description: Statistics retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatisticsResponse'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /registry/statistics/by-sector:
+    get:
+      tags:
+        - Registry
+      summary: Statistics by sector
+      description: Get registry statistics grouped by sector
+      operationId: getStatisticsBySector
+      security: []
+      responses:
+        '200':
+          description: Statistics retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sectors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        sector:
+                          type: string
+                        projectCount:
+                          type: integer
+                        hcuIssued:
+                          type: integer
+                        emissionReduction:
+                          type: number
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /registry/statistics/by-year:
+    get:
+      tags:
+        - Registry
+      summary: Statistics by year
+      description: Get registry statistics grouped by vintage year
+      operationId: getStatisticsByYear
+      security: []
+      responses:
+        '200':
+          description: Statistics retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  years:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        year:
+                          type: integer
+                        hcuIssued:
+                          type: integer
+                        hcuRetired:
+                          type: integer
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /registry/methodologies:
+    get:
+      tags:
+        - Registry
+      summary: List methodologies
+      description: Retrieve list of approved methodologies
+      operationId: listMethodologies
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: sector
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Methodologies retrieved
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PaginatedResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Methodology'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /registry/methodologies/{id}:
+    get:
+      tags:
+        - Registry
+      summary: Get methodology
+      description: Retrieve detailed methodology information
+      operationId: getMethodology
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Methodology retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Methodology'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ==================== Reporting Endpoints ====================
+  /reporting/dashboard:
+    get:
+      tags:
+        - Reporting
+      summary: Get dashboard data
+      description: Retrieve dashboard data for organization
+      operationId: getDashboard
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Dashboard data retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  summary:
+                    type: object
+                    properties:
+                      activeProjects:
+                        type: integer
+                      totalHcuIssued:
+                        type: integer
+                      totalHcuRetired:
+                        type: integer
+                      totalEmissionReduction:
+                        type: number
+                  recentActivity:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        action:
+                          type: string
+                        entity:
+                          type: string
+                        timestamp:
+                          type: string
+                          format: date-time
+                  pendingActions:
+                    type: array
+                    items:
+                      type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /reporting/projects/export:
+    get:
+      tags:
+        - Reporting
+      summary: Export projects
+      description: Export projects data as CSV or Excel
+      operationId: exportProjects
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum:
+              - csv
+              - xlsx
+            default: csv
+      responses:
+        '200':
+          description: Export successful
+          content:
+            text/csv:
+              schema:
+                type: string
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /reporting/hcu/export:
+    get:
+      tags:
+        - Reporting
+      summary: Export HCU units
+      description: Export HCU units data
+      operationId: exportHcu
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum:
+              - csv
+              - xlsx
+            default: csv
+        - name: status
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Export successful
+          content:
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /reporting/audit-trail:
+    get:
+      tags:
+        - Reporting
+      summary: Get audit trail
+      description: Retrieve organization audit trail
+      operationId: getAuditTrail
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: action
+          in: query
+          schema:
+            type: string
+        - name: startDate
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: endDate
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Audit trail retrieved
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PaginatedResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/AuditTrail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /reporting/konyvvizsgalo/summary:
+    get:
+      tags:
+        - Reporting
+      summary: Konyvvizsgalo summary
+      description: Get summary of apport reviews for könyvvizsgáló
+      operationId: getKonyvvizsgaloSummary
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: startDate
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: endDate
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Summary retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  totalReviewed:
+                    type: integer
+                  approved:
+                    type: integer
+                  rejected:
+                    type: integer
+                  pending:
+                    type: integer
+                  reviews:
+                    type: array
+                    items:
+                      type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Only konyvvizsgalo users can access
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ==================== Notification Endpoints ====================
+  /notifications/webhooks:
+    get:
+      tags:
+        - Notifications
+      summary: List webhooks
+      description: Retrieve organization webhooks
+      operationId: listWebhooks
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Webhooks retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  webhooks:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - id
+                        - url
+                        - events
+                        - active
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        url:
+                          type: string
+                          format: uri
+                        events:
+                          type: array
+                          items:
+                            type: string
+                            enum:
+                              - project.created
+                              - project.submitted
+                              - project.approved
+                              - hcu.issued
+                              - hcu.transferred
+                              - hcu.retired
+                              - verification.completed
+                              - apport.registered
+                        active:
+                          type: boolean
+                        createdAt:
+                          type: string
+                          format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    post:
+      tags:
+        - Notifications
+      summary: Create webhook
+      description: Create new webhook endpoint
+      operationId: createWebhook
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - url
+                - events
+              properties:
+                url:
+                  type: string
+                  format: uri
+                events:
+                  type: array
+                  items:
+                    type: string
+                    enum:
+                      - project.created
+                      - project.submitted
+                      - project.approved
+                      - hcu.issued
+                      - hcu.transferred
+                      - hcu.retired
+                      - verification.completed
+                      - apport.registered
+                  minItems: 1
+                active:
+                  type: boolean
+                  default: true
+      responses:
+        '201':
+          description: Webhook created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  url:
+                    type: string
+                  events:
+                    type: array
+                    items:
+                      type: string
+                  createdAt:
+                    type: string
+                    format: date-time
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /notifications/webhooks/{id}:
+    delete:
+      tags:
+        - Notifications
+      summary: Delete webhook
+      description: Delete webhook endpoint
+      operationId: deleteWebhook
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Webhook deleted successfully
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /notifications/webhooks/{id}/test:
+    post:
+      tags:
+        - Notifications
+      summary: Test webhook
+      description: Send test event to webhook
+      operationId: testWebhook
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Test webhook successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  statusCode:
+                    type: integer
+                  responseTime:
+                    type: integer
+                    description: Response time in milliseconds
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'

@@ -1,0 +1,84 @@
+version: '3.9'
+
+# Development overrides for docker-compose.yml
+# Usage: docker-compose -f docker-compose.yml -f docker-compose.dev.yml up
+
+services:
+  # PostgreSQL with debug settings
+  postgres:
+    environment:
+      POSTGRES_INITDB_ARGS: "-c log_statement=all -c log_duration=on"
+    ports:
+      - "5432:5432"
+    command:
+      - "postgres"
+      - "-c"
+      - "log_statement=all"
+      - "-c"
+      - "log_duration=on"
+
+  # Redis with debug logging
+  redis:
+    command: redis-server --loglevel debug --requirepass ${REDIS_PASSWORD:-changeme}
+
+  # Backend with hot reload and debugging
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: builder
+    environment:
+      NODE_ENV: development
+      LOG_LEVEL: debug
+      DEBUG: ${DEBUG:-hcu:*}
+    volumes:
+      - ./backend/src:/app/src
+      - ./backend/package*.json:/app/package*.json
+      - /app/node_modules
+    ports:
+      - "3000:3000"
+      - "9229:9229"  # Node debugger port
+    command: npm run start:dev
+    stdin_open: true
+    tty: true
+
+  # Frontend with hot reload and debugging
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: builder
+    environment:
+      NODE_ENV: development
+      NEXT_PUBLIC_API_URL: http://localhost:3000
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/pages:/app/pages
+      - ./frontend/public:/app/public
+      - ./frontend/package*.json:/app/package*.json
+      - /app/node_modules
+      - /app/.next
+    ports:
+      - "3001:3001"
+    command: npm run dev
+    stdin_open: true
+    tty: true
+
+  # Nginx with debug settings
+  nginx:
+    environment:
+      NGINX_DEBUG: 1
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+
+  # Mailhog for email testing in development
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    container_name: hcu-mailhog
+    ports:
+      - "1025:1025"  # SMTP
+      - "8025:8025"  # Web UI
+    networks:
+      - hcu-network
+    restart: unless-stopped

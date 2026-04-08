@@ -1,0 +1,272 @@
+---
+# Default deny all ingress traffic
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: hcu-system
+  labels:
+    app: hcu-platform
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress: []
+  egress: []
+
+---
+# Allow DNS for all pods (required for service discovery)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: hcu-system
+  labels:
+    app: hcu-platform
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+
+---
+# Frontend to Ingress
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-frontend-ingress
+  namespace: hcu-system
+  labels:
+    app: hcu-frontend
+spec:
+  podSelector:
+    matchLabels:
+      app: hcu-frontend
+  policyTypes:
+    - Ingress
+  ingress:
+    # From Nginx Ingress Controller
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 3001
+
+---
+# Frontend to Backend communication
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-frontend-to-backend
+  namespace: hcu-system
+  labels:
+    app: hcu-frontend
+spec:
+  podSelector:
+    matchLabels:
+      app: hcu-frontend
+  policyTypes:
+    - Egress
+  egress:
+    # Allow to Backend
+    - to:
+        - podSelector:
+            matchLabels:
+              app: hcu-backend
+      ports:
+        - protocol: TCP
+          port: 3000
+
+---
+# Backend to Ingress
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-backend-ingress
+  namespace: hcu-system
+  labels:
+    app: hcu-backend
+spec:
+  podSelector:
+    matchLabels:
+      app: hcu-backend
+  policyTypes:
+    - Ingress
+  ingress:
+    # From Nginx Ingress Controller
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 3000
+    # From Frontend
+    - from:
+        - podSelector:
+            matchLabels:
+              app: hcu-frontend
+      ports:
+        - protocol: TCP
+          port: 3000
+
+---
+# Backend to PostgreSQL
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-backend-to-postgres
+  namespace: hcu-system
+  labels:
+    app: hcu-backend
+spec:
+  podSelector:
+    matchLabels:
+      app: hcu-backend
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: postgres
+      ports:
+        - protocol: TCP
+          port: 5432
+
+---
+# Backend to Redis
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-backend-to-redis
+  namespace: hcu-system
+  labels:
+    app: hcu-backend
+spec:
+  podSelector:
+    matchLabels:
+      app: hcu-backend
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: redis
+      ports:
+        - protocol: TCP
+          port: 6379
+
+---
+# PostgreSQL ingress from Backend
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-postgres-from-backend
+  namespace: hcu-system
+  labels:
+    app: postgres
+spec:
+  podSelector:
+    matchLabels:
+      app: postgres
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: hcu-backend
+      ports:
+        - protocol: TCP
+          port: 5432
+
+---
+# Redis ingress from Backend
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-redis-from-backend
+  namespace: hcu-system
+  labels:
+    app: redis
+spec:
+  podSelector:
+    matchLabels:
+      app: redis
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: hcu-backend
+      ports:
+        - protocol: TCP
+          port: 6379
+
+---
+# PostgreSQL egress for replication and backup
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-postgres-egress
+  namespace: hcu-system
+  labels:
+    app: postgres
+spec:
+  podSelector:
+    matchLabels:
+      app: postgres
+  policyTypes:
+    - Egress
+  egress:
+    # Inter-postgres communication
+    - to:
+        - podSelector:
+            matchLabels:
+              app: postgres
+      ports:
+        - protocol: TCP
+          port: 5432
+
+---
+# Allow metrics scraping from Prometheus
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-metrics-scrape
+  namespace: hcu-system
+  labels:
+    app: hcu-platform
+spec:
+  podSelector:
+    matchExpressions:
+      - key: prometheus-scrape
+        operator: In
+        values:
+          - "true"
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: monitoring
+      ports:
+        - protocol: TCP
+          port: 9090

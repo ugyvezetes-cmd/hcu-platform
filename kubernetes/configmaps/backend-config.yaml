@@ -1,0 +1,67 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: backend-config
+  namespace: hcu-system
+  labels:
+    app: hcu-backend
+    component: configuration
+data:
+  # Application Configuration
+  API_VERSION: "v1"
+  LOG_LEVEL: "info"
+  NODE_ENV: "production"
+
+  # Database Configuration
+  DATABASE_HOST: "postgres-service.hcu-system.svc.cluster.local"
+  DATABASE_PORT: "5432"
+  DATABASE_NAME: "hcu_registry"
+  DATABASE_POOL_MIN: "2"
+  DATABASE_POOL_MAX: "10"
+  DATABASE_SSL: "true"
+
+  # Redis Configuration
+  REDIS_HOST: "redis-service.hcu-system.svc.cluster.local"
+  REDIS_PORT: "6379"
+  REDIS_DB: "0"
+  REDIS_TLS: "false"
+
+  # JWT Configuration
+  JWT_EXPIRATION: "3600"
+  JWT_REFRESH_EXPIRATION: "86400"
+
+  # CORS Configuration
+  API_CORS_ORIGINS: "https://hcu-registry.hu,https://www.hcu-registry.hu"
+  API_CORS_CREDENTIALS: "true"
+  API_CORS_MAX_AGE: "3600"
+
+  # API Configuration
+  API_PORT: "3000"
+  API_REQUEST_TIMEOUT: "30000"
+  API_RATE_LIMIT_WINDOW: "60000"
+  API_RATE_LIMIT_MAX_REQUESTS: "100"
+
+  # Feature Flags
+  FEATURE_CARBON_VERIFICATION: "true"
+  FEATURE_BATCH_PROCESSING: "true"
+  FEATURE_AUDIT_LOGGING: "true"
+
+  # Monitoring
+  ENABLE_METRICS: "true"
+  ENABLE_HEALTH_CHECK: "true"
+  HEALTH_CHECK_INTERVAL: "30"
+
+  # Email Configuration
+  SMTP_HOST: "smtp.sendgrid.net"
+  SMTP_PORT: "587"
+  SMTP_FROM_EMAIL: "notifications@hcu-registry.hu"
+
+  # S3/Object Storage
+  STORAGE_TYPE: "s3"
+  STORAGE_REGION: "eu-central-1"
+  STORAGE_BUCKET: "hcu-platform-data"
+
+  # Logging
+  LOG_FORMAT: "json"
+  LOG_ENVIRONMENT: "production"
